@@ -48,6 +48,7 @@ const MIGRATION_FILES = [
   'src/database/migrations/030-fee-charges-dedupe-unique.sql',
   'src/database/migrations/031-cash-closures.sql',
   'src/database/migrations/032-team-season-periods.sql',
+  'src/database/migrations/033-review-dt-user.sql',
 ];
 
 const AUX_FILES = ['src/database/render/01-inserts-aux.sql'];
