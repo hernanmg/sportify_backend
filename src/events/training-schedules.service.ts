@@ -15,6 +15,7 @@ import {
 } from './entities/sport-event.entity';
 import { TeamsService } from '../teams/teams.service';
 import { CreateSportEventDto } from './dtos/create-sport-event.dto';
+import { normalizeLocationGeo } from './location.util';
 
 @Injectable()
 export class TrainingSchedulesService {
@@ -57,6 +58,7 @@ export class TrainingSchedulesService {
     actorRole?: string,
   ) {
     await this.assertCanManage(actorUserId, dto.teamId, actorRole);
+    const locationGeo = normalizeLocationGeo(dto);
 
     const schedule = await this.scheduleRepository.save(
       this.scheduleRepository.create({
@@ -67,6 +69,9 @@ export class TrainingSchedulesService {
         minute: dto.minute,
         durationMinutes: dto.durationMinutes,
         location: dto.location,
+        locationLat: locationGeo.locationLat ?? dto.locationLat ?? null,
+        locationLng: locationGeo.locationLng ?? dto.locationLng ?? null,
+        locationUrl: locationGeo.locationUrl ?? dto.locationUrl ?? null,
         categoryIds: dto.categoryIds?.length ? dto.categoryIds : null,
         weeksAhead: dto.weeksAhead ?? 8,
         createdBy: actorUserId,
@@ -135,6 +140,9 @@ export class TrainingSchedulesService {
           eventDate: eventDate.toISOString(),
           durationMinutes: schedule.durationMinutes,
           location: schedule.location,
+          locationLat: schedule.locationLat ?? null,
+          locationLng: schedule.locationLng ?? null,
+          locationUrl: schedule.locationUrl ?? null,
           categoryIds: schedule.categoryIds ?? undefined,
           requiresConfirmation: true,
           sendNotifications: false,

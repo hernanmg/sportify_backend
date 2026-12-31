@@ -43,6 +43,8 @@ import { AttendanceService } from './attendance.service';
 import { AttendanceController } from './attendance.controller';
 import { TrainingSchedule } from './entities/training-schedule.entity';
 import { TrainingSchedulesService } from './training-schedules.service';
+import { MapLinkController } from './map-link.controller';
+import { MapLinkService } from './map-link.service';
 
 @Module({
   imports: [
@@ -84,6 +86,7 @@ import { TrainingSchedulesService } from './training-schedules.service';
     PostMatchController,
     AttendanceController,
     DebugController,
+    MapLinkController,
   ],
   providers: [
     EventsService,
@@ -95,6 +98,7 @@ import { TrainingSchedulesService } from './training-schedules.service';
     PostMatchService,
     AttendanceService,
     TrainingSchedulesService,
+    MapLinkService,
   ],
   exports: [EventsService, SportEventsService, ConvocationsService, EventStateService, PostMatchService, TrainingSchedulesService],
 })

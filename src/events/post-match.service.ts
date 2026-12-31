@@ -243,7 +243,7 @@ export class PostMatchService {
       .innerJoin('pr.player', 'pl')
       .where('pr.team_id = :teamId', { teamId })
       .andWhere('pl.user_id IN (:...userIds)', { userIds })
-      .select(['pl.user_id AS userId', 'pr.jersey_number AS jersey'])
+      .select(['pl.user_id AS "userId"', 'pr.jersey_number AS jersey'])
       .getRawMany<{ userId: number; jersey: number | null }>();
     const map = new Map<number, number | null>();
     for (const r of rows) {

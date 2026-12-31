@@ -280,6 +280,20 @@ export class ConvocationsController {
     );
   }
 
+  @Post(':id/undo')
+  @HttpCode(HttpStatus.OK)
+  async undo(
+    @Param('id', ParseIntPipe) convocationId: number,
+    @Body() body: { notes?: string },
+    @Request() req: { user: { id: number } },
+  ) {
+    return await this.convocationsService.undoParticipation(
+      convocationId,
+      req.user.id,
+      body?.notes,
+    );
+  }
+
   @Post('official-match')
   @UseGuards(RolesGuard)
   @Roles('super_admin', 'manager', 'admin', 'team_captain', 'dt')

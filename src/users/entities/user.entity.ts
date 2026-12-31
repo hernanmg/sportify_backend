@@ -118,6 +118,12 @@ export class User {
   @OneToMany(() => UserRole, (userRole) => userRole.user)
   userRoles: UserRole[];
 
+  /** Evita exponer el hash cuando el usuario viaja anidado en otras respuestas. */
+  toJSON() {
+    const { passwordHash, ...rest } = this;
+    return rest;
+  }
+
   // @OneToMany(() => UserAuthProvider, (authProvider) => authProvider.user, {
   //   cascade: true, // opcional: persiste authProviders automáticamente al guardar user
   // })

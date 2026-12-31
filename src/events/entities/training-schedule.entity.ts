@@ -40,6 +40,23 @@ export class TrainingSchedule {
   @Column({ type: 'varchar', length: 255, nullable: true })
   location?: string;
 
+  @Column({
+    name: 'location_lat',
+    type: 'double precision',
+    nullable: true,
+  })
+  locationLat?: number | null;
+
+  @Column({
+    name: 'location_lng',
+    type: 'double precision',
+    nullable: true,
+  })
+  locationLng?: number | null;
+
+  @Column({ name: 'location_url', type: 'text', nullable: true })
+  locationUrl?: string | null;
+
   @Column({ name: 'category_ids', type: 'int', array: true, nullable: true })
   categoryIds?: number[];
 

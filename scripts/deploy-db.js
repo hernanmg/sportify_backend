@@ -49,6 +49,8 @@ const MIGRATION_FILES = [
   'src/database/migrations/031-cash-closures.sql',
   'src/database/migrations/032-team-season-periods.sql',
   'src/database/migrations/033-review-dt-user.sql',
+  'src/database/migrations/034-avatars-captains.sql',
+  'src/database/migrations/035-event-location-map.sql',
 ];
 
 const AUX_FILES = ['src/database/render/01-inserts-aux.sql'];

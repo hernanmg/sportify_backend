@@ -36,6 +36,9 @@ import { BirthdayNotificationsService } from './birthday-notifications.service';
 import { RosterModule } from '../roster/roster.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Notification } from '../notifications/entities/notification.entity';
+import { TeamCaptain } from './entities/team-captain.entity';
+import { TeamCaptainsService } from './team-captains.service';
+import { TeamCaptainsController } from './team-captains.controller';
 
 @Module({
   imports: [
@@ -59,6 +62,7 @@ import { Notification } from '../notifications/entities/notification.entity';
       TeamSponsor,
       TeamAuditLog,
       Notification,
+      TeamCaptain,
     ]),
     forwardRef(() => PlayerStatusModule),
     forwardRef(() => FinanceModule),
@@ -69,8 +73,10 @@ import { Notification } from '../notifications/entities/notification.entity';
     TeamsController,
     TacticalBoardsController,
     TacticalBoardsPublicController,
+    TeamCaptainsController,
   ],
   providers: [
+    TeamCaptainsService,
     TeamsService,
     TacticalBoardsService,
     TeamDashboardService,

@@ -134,7 +134,7 @@ export class AuthService {
       };
     }
 
-    const roleName = this.userService.getPrimaryRoleName(user);
+    const roleName = await this.userService.getEffectiveRoleName(user);
 
     return {
       id: user.id,
@@ -184,44 +184,49 @@ export class AuthService {
 
     const accessToken = await this.jwtService.signAsync(tokenPayload, {
       secret: process.env.JWT_SECRET,
-      expiresIn: '15m',
+      expiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '30m',
     });
 
+    // Sesión deslizante: cada renovación extiende el plazo. El desbloqueo
+    // con Face ID depende de que este token siga vigente entre usos.
     const refreshToken = await this.jwtService.signAsync(tokenPayload, {
       secret: process.env.JWT_REFRESH_SECRET,
-      expiresIn: '20m',
+      expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '60d',
     });
-
-    // Guardar el `refreshToken` en la base de datos
-    // await this.userService.update(user.id, { refreshToken });
 
     return { accessToken, refreshToken };
   }
   async refreshTokens(
     refreshToken: string,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  ): Promise<{ accessToken: string; refreshToken: string; role: string }> {
+    let payload: { sub?: number };
     try {
-      const payload = this.jwtService.verify(refreshToken, {
+      payload = this.jwtService.verify(refreshToken, {
         secret: process.env.JWT_REFRESH_SECRET,
-      });
-
-      // Aquí podrías validar el token contra una lista negra si implementas esta lógica
-
-      const user = await this.userService.findOne(payload.sub);
-      if (!user) {
-        throw new UnauthorizedException('Usuario no encontrado');
-      }
-
-      return this.generateTokens({
-        id: user.id,
-        name: user.username,
-        userName: user.username,
-        accessToken: '',
-        role: user.userRoles[0].role.name,
       });
     } catch {
       throw new UnauthorizedException('Refresh token inválido o expirado');
     }
+    if (!payload?.sub) {
+      throw new UnauthorizedException('Refresh token inválido o expirado');
+    }
+
+    // Los errores de base de datos se propagan como 5xx para que la app
+    // no cierre la sesión por una falla transitoria.
+    const user = await this.userService.findOne(payload.sub);
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException('Usuario no encontrado');
+    }
+
+    const role = await this.userService.getEffectiveRoleName(user);
+    const tokens = await this.generateTokens({
+      id: user.id,
+      name: user.username,
+      userName: user.username,
+      accessToken: '',
+      role,
+    });
+    return { ...tokens, role };
   }
 
   async register(input: { 

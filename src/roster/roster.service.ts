@@ -240,6 +240,15 @@ export class RosterService {
           { playerId: dup.id, teamId },
           { playerId: primary.id },
         );
+        await this.playerRepository.manager.query(
+          `UPDATE team_captains SET player_id = $1
+            WHERE player_id = $2
+              AND NOT EXISTS (
+                SELECT 1 FROM team_captains o
+                 WHERE o.player_id = $1 AND o.team_id = team_captains.team_id
+              )`,
+          [primary.id, dup.id],
+        );
         await this.playerRepository.remove(dup);
       }
     }

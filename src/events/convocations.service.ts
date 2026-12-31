@@ -29,6 +29,9 @@ export interface ConvocationDto {
   description?: string;
   eventDate: string;
   location?: string;
+  locationLat?: number | null;
+  locationLng?: number | null;
+  locationUrl?: string | null;
   courtNumber?: string;
   teamId: number;
   categoryId?: number;
@@ -601,6 +604,9 @@ export class ConvocationsService {
       description: updateData.description,
       eventDate: updateData.eventDate,
       location: updateData.location,
+      locationLat: updateData.locationLat,
+      locationLng: updateData.locationLng,
+      locationUrl: updateData.locationUrl,
       courtNumber: updateData.courtNumber,
       opponentName: updateData.opponentName,
       isHomeMatch: updateData.isHomeMatch,
@@ -633,6 +639,7 @@ export class ConvocationsService {
       convocationId,
       userId,
       { status: 'confirmed', notes },
+      userId,
     );
   }
 
@@ -645,6 +652,28 @@ export class ConvocationsService {
       convocationId,
       userId,
       { status: 'declined', notes },
+      userId,
+    );
+  }
+
+  async undoParticipation(
+    convocationId: number,
+    userId: number,
+    notes?: string,
+  ): Promise<EventParticipant> {
+    const participant = await this.participantRepository.findOne({
+      where: { eventId: convocationId, userId },
+    });
+    if (!participant?.isConvoked) {
+      throw new BadRequestException(
+        'No estás convocado para este partido o no podés deshacer la respuesta',
+      );
+    }
+    return await this.sportEventsService.updateParticipantResponse(
+      convocationId,
+      userId,
+      { status: 'pending', notes },
+      userId,
     );
   }
 
@@ -670,7 +699,11 @@ export class ConvocationsService {
 
     return participants
       .filter((p) => p.event.type === SportEventType.MATCH && p.isConvoked)
-      .map((p) => p.event)
+      .map((p) =>
+        Object.assign(p.event, {
+          myParticipation: { status: p.status },
+        }),
+      )
       .sort((a, b) => a.eventDate.getTime() - b.eventDate.getTime());
   }
 
@@ -811,6 +844,9 @@ export class ConvocationsService {
         teamName: convocation.team?.name,
         eventDate: convocation.eventDate,
         location: convocation.location,
+        locationLat: convocation.locationLat,
+        locationLng: convocation.locationLng,
+        locationUrl: convocation.locationUrl,
         courtNumber: convocation.courtNumber,
         opponentName: convocation.opponentName,
         isOfficialMatch: convocation.isOfficialMatch,

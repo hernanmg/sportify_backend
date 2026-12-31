@@ -21,6 +21,11 @@ import { UserRole } from '../users-roles/entities/userRole.entity';
 import { Category } from '../categories/entities/category.entity';
 import { mapTeamWithCategories } from './teams.mapper';
 import {
+  findActingCaptainGrants,
+  isActingCaptain,
+  listActingCaptainUserIds,
+} from '../common/acting-captain';
+import {
   TeamOnboardingDto,
   TeamOnboardingMode,
   JoinTeamDto,
@@ -222,7 +227,13 @@ export class TeamsService {
     return this.teamSeasonPeriodRepository.save(period);
   }
 
+  /** Admin del equipo o capitán con permisos vigentes otorgados por el DT. */
   async isTeamAdmin(userId: number, teamId: number): Promise<boolean> {
+    if (await this.isPermanentTeamAdmin(userId, teamId)) return true;
+    return isActingCaptain(this.teamMemberRepository.manager, userId, teamId);
+  }
+
+  async isPermanentTeamAdmin(userId: number, teamId: number): Promise<boolean> {
     const member = await this.teamMemberRepository.findOne({
       where: { userId, teamId, role: TeamMemberRole.ADMIN },
     });
@@ -268,6 +279,9 @@ export class TeamsService {
     if (member && financeTeamRoles.includes(member.role)) {
       return true;
     }
+    if (await isActingCaptain(this.teamMemberRepository.manager, userId, teamId)) {
+      return true;
+    }
 
     const staffGlobal = ['dt', 'tesorero', 'delegado'];
     if (globalRole && staffGlobal.includes(globalRole)) {
@@ -295,7 +309,11 @@ export class TeamsService {
     const members = await this.teamMemberRepository.find({
       where: { teamId, role: TeamMemberRole.ADMIN },
     });
-    return members.map((m) => m.userId);
+    const acting = await listActingCaptainUserIds(
+      this.teamMemberRepository.manager,
+      teamId,
+    );
+    return [...new Set([...members.map((m) => m.userId), ...acting])];
   }
 
   /** Miembro del equipo (admin, jugador fichado o invitado). */
@@ -417,7 +435,8 @@ export class TeamsService {
       actorRole === 'super_admin' ||
       actorRole === 'manager' ||
       actorRole === 'admin';
-    const isAdmin = await this.isTeamAdmin(actorUserId, teamId);
+    // Un capitán interino no puede asignarse permisos permanentes.
+    const isAdmin = await this.isPermanentTeamAdmin(actorUserId, teamId);
     const isDt =
       actorRole === 'dt' &&
       (await this.isTeamMember(actorUserId, teamId));
@@ -1081,6 +1100,17 @@ export class TeamsService {
       if (entry.categoryId && !opt.categoryIds.includes(entry.categoryId)) {
         opt.categoryIds.push(entry.categoryId);
       }
+    }
+
+    const grants = await findActingCaptainGrants(
+      this.teamMemberRepository.manager,
+      userId,
+    );
+    for (const grant of grants) {
+      const opt = byTeam.get(grant.teamId);
+      if (!opt) continue;
+      opt.isTeamAdmin = true;
+      opt.canManageFinance = true;
     }
 
     return Array.from(byTeam.values());

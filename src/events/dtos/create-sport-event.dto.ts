@@ -34,6 +34,18 @@ export class CreateSportEventDto {
   location?: string;
 
   @IsOptional()
+  @IsNumber()
+  locationLat?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  locationLng?: number | null;
+
+  @IsOptional()
+  @IsString()
+  locationUrl?: string | null;
+
+  @IsOptional()
   @IsString()
   courtNumber?: string;
 
@@ -141,6 +153,18 @@ export class UpdateSportEventDto {
   location?: string;
 
   @IsOptional()
+  @IsNumber()
+  locationLat?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  locationLng?: number | null;
+
+  @IsOptional()
+  @IsString()
+  locationUrl?: string | null;
+
+  @IsOptional()
   @IsString()
   courtNumber?: string;
 
@@ -210,8 +234,8 @@ export class AddParticipantDto {
 
 export class UpdateParticipantResponseDto {
   @IsNotEmpty()
-  @IsEnum(['confirmed', 'declined'])
-  status: 'confirmed' | 'declined';
+  @IsEnum(['confirmed', 'declined', 'pending'])
+  status: 'confirmed' | 'declined' | 'pending';
 
   @IsOptional()
   @IsString()

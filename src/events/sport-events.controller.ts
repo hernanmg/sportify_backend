@@ -12,7 +12,6 @@ import {
   HttpCode,
   HttpStatus,
   ParseIntPipe,
-  ForbiddenException,
 } from '@nestjs/common';
 import { SportEventsService } from './sport-events.service';
 import { TrainingSchedulesService } from './training-schedules.service';
@@ -192,18 +191,13 @@ export class SportEventsController {
     @Body() updateDto: UpdateParticipantResponseDto,
     @Request() req,
   ) {
-    // Verificar que el usuario solo puede actualizar su propia respuesta o ser manager
-    const role = req.user.role ?? '';
-    if (
-      userId !== req.user.id &&
-      !['super_admin', 'manager', 'admin'].includes(role)
-    ) {
-      throw new ForbiddenException(
-        'No tienes permisos para actualizar esta respuesta',
-      );
-    }
-    
-    return await this.sportEventsService.updateParticipantResponse(eventId, userId, updateDto);
+    return await this.sportEventsService.updateParticipantResponse(
+      eventId,
+      userId,
+      updateDto,
+      req.user.id,
+      req.user.role,
+    );
   }
 
   @Delete(':id/participants/:userId')

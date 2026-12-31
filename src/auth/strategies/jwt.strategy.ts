@@ -14,24 +14,23 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
-    try {
-      const user = await this.usersService.findOne(payload.sub);
-
-      if (!user || !user.isActive) {
-        throw new UnauthorizedException('Usuario no encontrado o inactivo');
-      }
-
-      const resolvedRole = this.usersService.getPrimaryRoleName(user);
-
-      return {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: resolvedRole,
-        userRoles: user.userRoles ?? [],
-      };
-    } catch (error) {
+    if (!payload?.sub) {
       throw new UnauthorizedException('Token inválido');
     }
+    const user = await this.usersService.findOne(payload.sub);
+
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException('Usuario no encontrado o inactivo');
+    }
+
+    const resolvedRole = await this.usersService.getEffectiveRoleName(user);
+
+    return {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      role: resolvedRole,
+      userRoles: user.userRoles ?? [],
+    };
   }
 }

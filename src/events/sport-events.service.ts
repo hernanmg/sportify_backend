@@ -23,6 +23,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { EventStateService } from './event-state.service';
 import { FinanceService } from '../finance/finance.service';
 import { TeamsService } from '../teams/teams.service';
+import { normalizeLocationGeo } from './location.util';
 
 @Injectable()
 export class SportEventsService {
@@ -128,9 +129,12 @@ export class SportEventsService {
       throw new NotFoundException(`Usuario creador con ID ${createSportEventDto.createdBy} no encontrado`);
     }
 
+    const locationGeo = normalizeLocationGeo(createSportEventDto);
+
     // Crear el evento
     const sportEvent = this.sportEventRepository.create({
       ...createSportEventDto,
+      ...locationGeo,
       eventDate: new Date(createSportEventDto.eventDate),
       confirmationDeadline: createSportEventDto.confirmationDeadline 
         ? new Date(createSportEventDto.confirmationDeadline) 
@@ -195,9 +199,11 @@ export class SportEventsService {
       await this.assertCanManageEvent(changedBy, event.teamId, actorRole);
     }
     const oldStatus = event.status;
+    const locationGeo = normalizeLocationGeo(updateSportEventDto, event);
 
     Object.assign(event, {
       ...updateSportEventDto,
+      ...locationGeo,
       eventDate: updateSportEventDto.eventDate
         ? new Date(updateSportEventDto.eventDate)
         : event.eventDate,
@@ -330,41 +336,150 @@ export class SportEventsService {
   }
 
 
+  private async canManageEvent(
+    userId: number,
+    teamId: number,
+    role?: string,
+  ): Promise<boolean> {
+    try {
+      await this.assertCanManageEvent(userId, teamId, role);
+      return true;
+    } catch {
+      return this.teamsService.isTeamAdmin(userId, teamId);
+    }
+  }
+
+  private formatPersonName(user?: User | null): string {
+    if (!user) return 'Un jugador';
+    const full = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+    return full || user.username || 'Un jugador';
+  }
+
   async updateParticipantResponse(
-    eventId: number, 
-    userId: number, 
-    updateDto: UpdateParticipantResponseDto
+    eventId: number,
+    userId: number,
+    updateDto: UpdateParticipantResponseDto,
+    actorUserId?: number,
+    actorRole?: string,
   ): Promise<EventParticipant> {
+    const allowedStatuses = new Set<string>([
+      ParticipantStatus.PENDING,
+      ParticipantStatus.CONFIRMED,
+      ParticipantStatus.DECLINED,
+    ]);
+    if (!updateDto?.status || !allowedStatuses.has(updateDto.status)) {
+      throw new BadRequestException(
+        'El estado de respuesta no es válido',
+      );
+    }
+
+    const actorId = actorUserId ?? userId;
     const participant = await this.participantRepository.findOne({
       where: { eventId, userId },
-      relations: ['event', 'user']
+      relations: ['event', 'user'],
     });
 
     if (!participant) {
       throw new NotFoundException('Participación no encontrada');
     }
 
-    participant.status = updateDto.status as ParticipantStatus;
-    participant.responseDate = new Date();
-    participant.notes = updateDto.notes || participant.notes;
-    participant.playingPosition = updateDto.playingPosition || participant.playingPosition;
+    const event =
+      participant.event ??
+      (await this.sportEventRepository.findOne({ where: { id: eventId } }));
+    if (!event) {
+      throw new NotFoundException(`Evento con ID ${eventId} no encontrado`);
+    }
 
-    const event = await this.sportEventRepository.findOne({
-      where: { id: eventId },
-    });
-    if (event?.type === SportEventType.SOCIAL) {
-      if (participant.status === ParticipantStatus.CONFIRMED) {
-        participant.includedInExpenseSplit = true;
-      } else {
-        participant.includedInExpenseSplit = false;
+    const isSelf = actorId === userId;
+    const canManage = await this.canManageEvent(actorId, event.teamId, actorRole);
+    if (!isSelf && !canManage) {
+      throw new ForbiddenException(
+        'No tenés permisos para actualizar esta respuesta',
+      );
+    }
+
+    if (isSelf) {
+      if (event.status === SportEventStatus.CANCELLED) {
+        throw new BadRequestException(
+          'No podés cambiar tu respuesta: el evento fue cancelado',
+        );
+      }
+      if (
+        event.status === SportEventStatus.COMPLETED ||
+        event.eventDate.getTime() < Date.now()
+      ) {
+        throw new BadRequestException(
+          'No podés cambiar tu respuesta: el evento ya pasó',
+        );
+      }
+      if (
+        event.type === SportEventType.MATCH &&
+        participant.isConvoked === false
+      ) {
+        throw new BadRequestException(
+          'No estás convocado para este partido',
+        );
       }
     }
 
+    const previousStatus = participant.status;
+    participant.status = updateDto.status as ParticipantStatus;
+    participant.responseDate = new Date();
+    if (updateDto.notes !== undefined) {
+      participant.notes = updateDto.notes;
+    }
+    if (updateDto.playingPosition) {
+      participant.playingPosition = updateDto.playingPosition;
+    }
+
+    if (event.type === SportEventType.SOCIAL) {
+      participant.includedInExpenseSplit =
+        participant.status === ParticipantStatus.CONFIRMED;
+    }
+
     const saved = await this.participantRepository.save(participant);
-    const eventType = participant.event?.type ?? event?.type;
-    if (eventType === SportEventType.TRAINING) {
+    if (event.type === SportEventType.TRAINING) {
       await this.financeService.syncTrainingChargesFromExpenses(eventId);
     }
+
+    const withdrewConfirmation =
+      previousStatus === ParticipantStatus.CONFIRMED &&
+      (participant.status === ParticipantStatus.PENDING ||
+        participant.status === ParticipantStatus.DECLINED);
+    if (withdrewConfirmation && isSelf) {
+      try {
+        const staffIds = await this.teamsService.listTeamAdminUserIds(
+          event.teamId,
+        );
+        const recipients = [
+          ...new Set([event.createdBy, ...staffIds]),
+        ].filter((id) => id && id !== actorId);
+        const reason =
+          typeof updateDto.notes === 'string' ? updateDto.notes : undefined;
+        for (const recipientId of recipients) {
+          await this.notificationsService.sendAttendanceChangeStaffAlert(
+            recipientId,
+            event.teamId,
+            event.id,
+            {
+              playerName: this.formatPersonName(participant.user),
+              eventTitle: event.title,
+              newStatus:
+                participant.status === ParticipantStatus.DECLINED
+                  ? 'declined'
+                  : 'pending',
+              reason,
+            },
+          );
+        }
+      } catch (error) {
+        console.error(
+          'No se pudo avisar al cuerpo técnico del cambio de asistencia:',
+          error,
+        );
+      }
+    }
+
     return saved;
   }
 

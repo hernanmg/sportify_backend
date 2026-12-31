@@ -63,6 +63,23 @@ export class SportEvent {
   @Column({ type: 'varchar', length: 300, nullable: true })
   location?: string;
 
+  @Column({
+    name: 'location_lat',
+    type: 'double precision',
+    nullable: true,
+  })
+  locationLat?: number | null;
+
+  @Column({
+    name: 'location_lng',
+    type: 'double precision',
+    nullable: true,
+  })
+  locationLng?: number | null;
+
+  @Column({ name: 'location_url', type: 'text', nullable: true })
+  locationUrl?: string | null;
+
   @Column({ name: 'court_number', type: 'varchar', length: 20, nullable: true })
   courtNumber?: string;
 

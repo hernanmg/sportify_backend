@@ -65,7 +65,7 @@ export class UsersController {
     const { passwordHash, ...profile } = user;
     return {
       ...profile,
-      role: this.userService.getPrimaryRoleName(user),
+      ...(await this.userService.getEffectiveRole(user)),
     };
   }
 
@@ -76,8 +76,22 @@ export class UsersController {
     const { passwordHash, ...profile } = user;
     return {
       ...profile,
-      role: this.userService.getPrimaryRoleName(user),
+      ...(await this.userService.getEffectiveRole(user)),
     };
+  }
+
+  @Put('profile/avatar')
+  @UseGuards(AuthGuard('jwt'))
+  async updateAvatar(@Req() req, @Body() body: { image?: string }) {
+    const avatarUrl = await this.userService.saveAvatar(req.user.id, body?.image);
+    return { avatarUrl };
+  }
+
+  @Delete('profile/avatar')
+  @UseGuards(AuthGuard('jwt'))
+  async removeAvatar(@Req() req) {
+    await this.userService.removeAvatar(req.user.id);
+    return { avatarUrl: null };
   }
 
   @Get('profile/completion')

@@ -418,6 +418,54 @@ export class NotificationsService {
     }
   }
 
+  /** Aviso al creador / cuerpo técnico cuando un confirmado se baja o deshace. */
+  async sendAttendanceChangeStaffAlert(
+    staffUserId: number,
+    teamId: number,
+    sportEventId: number,
+    payload: {
+      playerName: string;
+      eventTitle: string;
+      newStatus: 'pending' | 'declined';
+      reason?: string;
+    },
+  ): Promise<Notification | null> {
+    const actionLabel =
+      payload.newStatus === 'declined'
+        ? 'avisó que no va a ir'
+        : 'deshizo su confirmación';
+    const reason = payload.reason?.trim();
+    const details: Array<{ label: string; value: string }> = [
+      { label: 'Jugador', value: payload.playerName },
+      { label: 'Evento', value: payload.eventTitle },
+      {
+        label: 'Nueva respuesta',
+        value: payload.newStatus === 'declined' ? 'No voy' : 'Pendiente',
+      },
+    ];
+    if (reason) {
+      details.push({ label: 'Motivo', value: reason });
+    }
+
+    return this.createNotification({
+      userId: staffUserId,
+      teamId,
+      sportEventId,
+      type: NotificationType.GENERAL,
+      priority: NotificationPriority.HIGH,
+      title: 'Cambio de asistencia',
+      message: `${payload.playerName} ${actionLabel} en «${payload.eventTitle}».${
+        reason ? ` Motivo: ${reason}` : ''
+      }`,
+      data: {
+        action: 'open_sport_event',
+        sportEventId,
+        teamId,
+        details,
+      },
+    });
+  }
+
   async sendImpedimentCleared(
     userId: number,
     teamId: number,

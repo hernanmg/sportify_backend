@@ -42,6 +42,16 @@ export class CreateTrainingScheduleDto {
   location?: string;
 
   @IsOptional()
+  locationLat?: number | null;
+
+  @IsOptional()
+  locationLng?: number | null;
+
+  @IsOptional()
+  @IsString()
+  locationUrl?: string | null;
+
+  @IsOptional()
   @IsArray()
   @IsInt({ each: true })
   categoryIds?: number[];

@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import { UserAvatar } from './entities/user-avatar.entity';
+import {
+  ActingCaptainGrant,
+  findActingCaptainGrants,
+} from '../common/acting-captain';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from 'src/users/entities/user.entity';
 import { Repository, Not, IsNull } from 'typeorm';
@@ -116,7 +122,7 @@ export class UsersService {
       }
       const valid = await bcrypt.compare(password, user.passwordHash);
       if (!valid) {
-        throw new UnauthorizedException('La contraseña es incorrecta');
+        throw new BadRequestException('La contraseña es incorrecta');
       }
     }
 
@@ -145,6 +151,11 @@ export class UsersService {
         deletedAt: new Date(),
       });
       await em.delete(DeviceToken, { userId });
+      await em.delete(UserAvatar, { userId });
+      await em.query(
+        `DELETE FROM team_captains WHERE player_id IN (SELECT id FROM players WHERE user_id = $1)`,
+        [userId],
+      );
     });
   }
 
@@ -196,7 +207,7 @@ export class UsersService {
     // Verificar contraseña actual
     const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!isCurrentPasswordValid) {
-      throw new UnauthorizedException('La contraseña actual es incorrecta');
+      throw new BadRequestException('La contraseña actual es incorrecta');
     }
 
     // Verificar que la nueva contraseña sea diferente
@@ -242,7 +253,27 @@ export class UsersService {
   }
 
   async updateProfile(userId: number, updateProfileDto: UpdateProfileDto): Promise<User> {
-    const payload: UpdateProfileDto = { ...updateProfileDto };
+    // Sin ValidationPipe global: solo se aceptan campos editables del perfil.
+    const editable: Array<keyof UpdateProfileDto> = [
+      'firstName',
+      'lastName',
+      'phone',
+      'fechaNacimiento',
+      'ciudad',
+      'provincia',
+      'pais',
+      'bio',
+      'experienciaDeportiva',
+      'fichaOrigen',
+      'profileCompletion',
+      'estadoRegistro',
+    ];
+    const payload: UpdateProfileDto = {};
+    for (const key of editable) {
+      if (updateProfileDto?.[key] !== undefined) {
+        (payload as Record<string, unknown>)[key] = updateProfileDto[key];
+      }
+    }
 
     if (payload.fechaNacimiento) {
       const normalized = this.normalizeBirthDate(payload.fechaNacimiento);
@@ -257,7 +288,9 @@ export class UsersService {
       payload.profileCompletion = 100;
     }
 
-    await this.userRepository.update(userId, payload);
+    if (Object.keys(payload).length) {
+      await this.userRepository.update(userId, payload);
+    }
 
     const updatedUser = await this.findOne(userId);
     let completion = this.calculateProfileCompletionInternal(updatedUser);
@@ -300,6 +333,101 @@ export class UsersService {
       }
     }
     return best;
+  }
+
+  /** Rol efectivo: suma los permisos de capitán otorgados por un DT o admin. */
+  async getEffectiveRole(user: User): Promise<{
+    role: string;
+    baseRole: string;
+    actingCaptain: ActingCaptainGrant | null;
+  }> {
+    const baseRole = this.getPrimaryRoleName(user);
+    if (!['player', 'guest'].includes(baseRole)) {
+      return { role: baseRole, baseRole, actingCaptain: null };
+    }
+    const grants = await findActingCaptainGrants(
+      this.userRepository.manager,
+      user.id,
+    );
+    if (!grants.length) {
+      return { role: baseRole, baseRole, actingCaptain: null };
+    }
+    return { role: 'team_captain', baseRole, actingCaptain: grants[0] };
+  }
+
+  async getEffectiveRoleName(user: User): Promise<string> {
+    return (await this.getEffectiveRole(user)).role;
+  }
+
+  async saveAvatar(userId: number, image?: string): Promise<string> {
+    const match =
+      typeof image === 'string'
+        ? /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/.exec(
+            image,
+          )
+        : null;
+    if (!match) {
+      throw new BadRequestException(
+        'Formato de imagen no válido. Usá una foto JPG o PNG.',
+      );
+    }
+    const data = Buffer.from(match[2], 'base64');
+    if (data.length > 600 * 1024) {
+      throw new BadRequestException(
+        'La foto es demasiado grande. Probá con otra imagen.',
+      );
+    }
+    const mimeType = this.detectImageType(data);
+    if (!mimeType) {
+      throw new BadRequestException(
+        'Formato de imagen no válido. Usá una foto JPG o PNG.',
+      );
+    }
+
+    // Token nuevo en cada cambio: invalida la caché de los clientes.
+    const token = randomBytes(24).toString('hex');
+    const avatarUrl = `/avatars/${token}`;
+    await this.userRepository.manager.transaction(async (em) => {
+      await em.save(UserAvatar, { userId, token, mimeType, data });
+      await em.update(User, userId, { avatarUrl });
+    });
+    await this.updateProfile(userId, {});
+    return avatarUrl;
+  }
+
+  async removeAvatar(userId: number): Promise<void> {
+    await this.userRepository.manager.transaction(async (em) => {
+      await em.delete(UserAvatar, { userId });
+      await em.update(User, userId, { avatarUrl: null });
+    });
+    await this.updateProfile(userId, {});
+  }
+
+  async findAvatarByToken(token: string): Promise<UserAvatar> {
+    const avatar = /^[a-f0-9]{48}$/.test(token)
+      ? await this.userRepository.manager.findOne(UserAvatar, {
+          where: { token },
+        })
+      : null;
+    if (!avatar) throw new NotFoundException('Foto no encontrada');
+    return avatar;
+  }
+
+  private detectImageType(data: Buffer): string | null {
+    if (data.length < 12) return null;
+    if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) {
+      return 'image/jpeg';
+    }
+    if (data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) {
+      return 'image/png';
+    }
+    if (
+      data.toString('ascii', 0, 4) === 'RIFF' &&
+      data.toString('ascii', 8, 12) === 'WEBP'
+    ) {
+      return 'image/webp';
+    }
+    return null;
   }
 
   async setPrimaryRole(userId: number, roleName: string): Promise<void> {
