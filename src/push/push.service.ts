@@ -228,6 +228,18 @@ export class PushService {
             link: data.deepLink ?? '/notifications',
           },
         },
+        apns: {
+          headers: {
+            'apns-priority': '10',
+            'apns-push-type': 'alert',
+          },
+          payload: {
+            aps: {
+              sound: 'default',
+              badge: 1,
+            },
+          },
+        },
       });
       this.logger.log(
         `FCM: ${response.successCount} ok, ${response.failureCount} fail`,

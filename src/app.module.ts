@@ -24,6 +24,7 @@ import { EmailModule } from './email/email.module';
 import { FinanceModule } from './finance/finance.module';
 import { PlayerStatusModule } from './player-status/player-status.module';
 import { DevicesModule } from './devices/devices.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { DevicesModule } from './devices/devices.module';
     FinanceModule,
     PlayerStatusModule,
     DevicesModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],
